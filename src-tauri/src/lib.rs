@@ -15,11 +15,7 @@ fn create_note(title: String, content: String) -> Result<Note, String> {
     if title.is_empty() {
         return Err("제목을 입력하세요.".to_string());
     }
-    Ok(Note {
-        id: 1,
-        title,
-        content,
-    })
+    Ok(Note { id: 1, title, content })
 }
 
 #[tauri::command]
@@ -55,6 +51,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_tray::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let new_note = MenuItem::with_id(app, "new_note", "새 메모", true, Some("CmdOrCtrl+N"))?;
             let save = MenuItem::with_id(app, "save", "저장", true, Some("CmdOrCtrl+S"))?;
