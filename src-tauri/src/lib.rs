@@ -1,3 +1,4 @@
+use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::Manager;
@@ -8,6 +9,11 @@ struct Note {
     id: u32,
     title: String,
     content: String,
+}
+
+struct AppState {
+    notes: Vec<Note>,
+    next_id: u32,
 }
 
 fn validate_note(title: &str) -> Result<(), String> {
@@ -21,25 +27,46 @@ fn validate_note(title: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn list_notes() -> Vec<Note> {
-    // 2챕터에서 상태 관리 도입 전: 빈 배열 반환
-    vec![]
+fn list_notes(state: tauri::State<'_, Mutex<AppState>>) -> Vec<Note> {
+    state.lock().unwrap().notes.clone()
 }
 
 #[tauri::command]
-fn create_note(title: String, content: String) -> Result<Note, String> {
+fn create_note(
+    title: String,
+    content: String,
+    state: tauri::State<'_, Mutex<AppState>>,
+) -> Result<Note, String> {
     validate_note(&title)?;
-    Ok(Note { id: 1, title, content })
+    let mut s = state.lock().unwrap();
+    let note = Note { id: s.next_id, title, content };
+    s.next_id += 1;
+    s.notes.push(note.clone());
+    Ok(note)
 }
 
 #[tauri::command]
-fn update_note(id: u32, title: String, content: String) -> Result<Note, String> {
+fn update_note(
+    id: u32,
+    title: String,
+    content: String,
+    state: tauri::State<'_, Mutex<AppState>>,
+) -> Result<Note, String> {
     validate_note(&title)?;
-    Ok(Note { id, title, content })
+    let mut s = state.lock().unwrap();
+    let note = s.notes.iter_mut().find(|n| n.id == id)
+        .ok_or_else(|| format!("{}번 메모를 찾을 수 없습니다.", id))?;
+    note.title = title;
+    note.content = content;
+    Ok(note.clone())
 }
 
 #[tauri::command]
-fn delete_note(_id: u32) -> Result<(), String> {
+fn delete_note(id: u32, state: tauri::State<'_, Mutex<AppState>>) -> Result<(), String> {
+    let mut s = state.lock().unwrap();
+    let pos = s.notes.iter().position(|n| n.id == id)
+        .ok_or_else(|| format!("{}번 메모를 찾을 수 없습니다.", id))?;
+    s.notes.remove(pos);
     Ok(())
 }
 
@@ -79,6 +106,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
+        .manage(Mutex::new(AppState { notes: vec![], next_id: 1 }))
         .setup(|app| {
             let new_note = MenuItem::with_id(app, "new_note", "새 메모", true, Some("CmdOrCtrl+N"))?;
             let save = MenuItem::with_id(app, "save", "저장", true, Some("CmdOrCtrl+S"))?;
