@@ -3,6 +3,7 @@ use tauri::menu::{Menu, MenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::Manager;
 use serde::{Deserialize, Serialize};
+use rusqlite::Connection;
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Note {
@@ -11,10 +12,7 @@ struct Note {
     content: String,
 }
 
-struct AppState {
-    notes: Vec<Note>,
-    next_id: u32,
-}
+struct DbState(Mutex<Connection>);
 
 fn validate_note(title: &str) -> Result<(), String> {
     if title.is_empty() {
@@ -27,22 +25,40 @@ fn validate_note(title: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn list_notes(state: tauri::State<'_, Mutex<AppState>>) -> Vec<Note> {
-    state.lock().unwrap().notes.clone()
+fn list_notes(state: tauri::State<'_, DbState>) -> Result<Vec<Note>, String> {
+    let conn = state.0.lock().unwrap();
+    let mut stmt = conn
+        .prepare("SELECT id, title, content FROM notes ORDER BY id DESC")
+        .map_err(|e| e.to_string())?;
+    let notes = stmt
+        .query_map([], |row| {
+            Ok(Note {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                content: row.get(2)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(notes)
 }
 
 #[tauri::command]
 fn create_note(
     title: String,
     content: String,
-    state: tauri::State<'_, Mutex<AppState>>,
+    state: tauri::State<'_, DbState>,
 ) -> Result<Note, String> {
     validate_note(&title)?;
-    let mut s = state.lock().unwrap();
-    let note = Note { id: s.next_id, title, content };
-    s.next_id += 1;
-    s.notes.push(note.clone());
-    Ok(note)
+    let conn = state.0.lock().unwrap();
+    conn.execute(
+        "INSERT INTO notes (title, content) VALUES (?1, ?2)",
+        rusqlite::params![title, content],
+    )
+    .map_err(|e| e.to_string())?;
+    let id = conn.last_insert_rowid() as u32;
+    Ok(Note { id, title, content })
 }
 
 #[tauri::command]
@@ -50,23 +66,31 @@ fn update_note(
     id: u32,
     title: String,
     content: String,
-    state: tauri::State<'_, Mutex<AppState>>,
+    state: tauri::State<'_, DbState>,
 ) -> Result<Note, String> {
     validate_note(&title)?;
-    let mut s = state.lock().unwrap();
-    let note = s.notes.iter_mut().find(|n| n.id == id)
-        .ok_or_else(|| format!("{}번 메모를 찾을 수 없습니다.", id))?;
-    note.title = title;
-    note.content = content;
-    Ok(note.clone())
+    let conn = state.0.lock().unwrap();
+    let affected = conn
+        .execute(
+            "UPDATE notes SET title = ?1, content = ?2 WHERE id = ?3",
+            rusqlite::params![title, content, id],
+        )
+        .map_err(|e| e.to_string())?;
+    if affected == 0 {
+        return Err(format!("{}번 메모를 찾을 수 없습니다.", id));
+    }
+    Ok(Note { id, title, content })
 }
 
 #[tauri::command]
-fn delete_note(id: u32, state: tauri::State<'_, Mutex<AppState>>) -> Result<(), String> {
-    let mut s = state.lock().unwrap();
-    let pos = s.notes.iter().position(|n| n.id == id)
-        .ok_or_else(|| format!("{}번 메모를 찾을 수 없습니다.", id))?;
-    s.notes.remove(pos);
+fn delete_note(id: u32, state: tauri::State<'_, DbState>) -> Result<(), String> {
+    let conn = state.0.lock().unwrap();
+    let affected = conn
+        .execute("DELETE FROM notes WHERE id = ?1", rusqlite::params![id])
+        .map_err(|e| e.to_string())?;
+    if affected == 0 {
+        return Err(format!("{}번 메모를 찾을 수 없습니다.", id));
+    }
     Ok(())
 }
 
@@ -105,9 +129,24 @@ pub fn run() {
         .plugin(tauri_plugin_tray::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_shell::init())
-        .manage(Mutex::new(AppState { notes: vec![], next_id: 1 }))
         .setup(|app| {
+            let data_dir = app.path().app_data_dir().unwrap();
+            std::fs::create_dir_all(&data_dir).unwrap();
+            let db_path = data_dir.join("notes.db");
+            let conn = Connection::open(db_path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS notes (
+                    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+                    title   TEXT    NOT NULL,
+                    content TEXT    NOT NULL DEFAULT ''
+                )",
+            )
+            .unwrap();
+            app.manage(DbState(Mutex::new(conn)));
+
             let new_note = MenuItem::with_id(app, "new_note", "새 메모", true, Some("CmdOrCtrl+N"))?;
             let save = MenuItem::with_id(app, "save", "저장", true, Some("CmdOrCtrl+S"))?;
             let file_menu = Submenu::with_items(app, "파일", true, &[&new_note, &save])?;
