@@ -1,0 +1,4 @@
+<key>NSCameraUsageDescription</key>
+<string>메모에 사진을 첨부하려면 카메라 접근이 필요합니다.</string>
+<key>NSPhotoLibraryUsageDescription</key>
+<string>갤러리에서 사진을 선택하려면 접근이 필요합니다.</string>

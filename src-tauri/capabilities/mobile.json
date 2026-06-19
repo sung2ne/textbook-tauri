@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile",
+  "description": "모바일 전용 권한",
+  "platforms": ["iOS", "android"],
+  "windows": ["main"],
+  "permissions": [
+    "camera:allow-get-photo",
+    "geolocation:allow-get-current-position",
+    "haptics:allow-impact",
+    "barcode-scanner:allow-scan"
+  ]
+}
