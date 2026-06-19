@@ -3,19 +3,44 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::Manager;
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 struct Note {
     id: u32,
     title: String,
     content: String,
 }
 
-#[tauri::command]
-fn create_note(title: String, content: String) -> Result<Note, String> {
+fn validate_note(title: &str) -> Result<(), String> {
     if title.is_empty() {
         return Err("제목을 입력하세요.".to_string());
     }
+    if title.len() > 200 {
+        return Err("제목은 200자 이하로 입력하세요.".to_string());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn list_notes() -> Vec<Note> {
+    // 2챕터에서 상태 관리 도입 전: 빈 배열 반환
+    vec![]
+}
+
+#[tauri::command]
+fn create_note(title: String, content: String) -> Result<Note, String> {
+    validate_note(&title)?;
     Ok(Note { id: 1, title, content })
+}
+
+#[tauri::command]
+fn update_note(id: u32, title: String, content: String) -> Result<Note, String> {
+    validate_note(&title)?;
+    Ok(Note { id, title, content })
+}
+
+#[tauri::command]
+fn delete_note(_id: u32) -> Result<(), String> {
+    Ok(())
 }
 
 #[tauri::command]
@@ -53,8 +78,6 @@ pub fn run() {
         .plugin(tauri_plugin_tray::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             let new_note = MenuItem::with_id(app, "new_note", "새 메모", true, Some("CmdOrCtrl+N"))?;
@@ -91,7 +114,15 @@ pub fn run() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![greet, open_settings, create_note, long_task])
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            open_settings,
+            long_task,
+            list_notes,
+            create_note,
+            update_note,
+            delete_note,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

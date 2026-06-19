@@ -17,11 +17,36 @@ interface Note {
   content: string;
 }
 
+// 전체 목록 조회
+const notes = await invoke<Note[]>("list_notes");
+console.log(notes);
+
+// 생성
 try {
-  const note = await invoke<Note>("create_note", { title: "", content: "내용" });
+  const note = await invoke<Note>("create_note", {
+    title: "회의록",
+    content: "오늘 회의 내용",
+  });
+  console.log("생성됨:", note);
+} catch (error) {
+  console.error(error); // "제목을 입력하세요." 등
+}
+
+// 수정
+try {
+  const updated = await invoke<Note>("update_note", {
+    id: 1,
+    title: "회의록 (수정)",
+    content: "수정된 내용",
+  });
+  console.log("수정됨:", updated);
 } catch (error) {
   console.error(error);
 }
+
+// 삭제
+await invoke("delete_note", { id: 1 });
+console.log("삭제됨");
 
 const unlisten = await listen<number>("progress", (event) => {
   console.log(`진행률: ${event.payload}%`);
@@ -68,25 +93,20 @@ async function notify(title: string, body: string) {
 
 await notify("저장 완료", "메모가 저장됐습니다.");
 
-// 사이드카: 단순 실행 (결과 한 번에 받기)
 async function countWords(text: string) {
   const command = Command.sidecar("binaries/word-counter", [text]);
   const output = await command.execute();
   return output.stdout.trim();
 }
 
-// 사이드카: 실시간 스트리밍 (오래 걸리는 작업)
 async function runWithStreaming(args: string[]) {
   const command = Command.sidecar("binaries/word-counter", args);
-
   command.stdout.on("data", (line: string) => {
     console.log("출력:", line);
   });
-
   command.stderr.on("data", (line: string) => {
     console.error("오류:", line);
   });
-
   const child = await command.spawn();
   console.log("PID:", child.pid);
 }
