@@ -1,3 +1,22 @@
+use tauri::menu::{Menu, MenuItem, Submenu};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::Manager;
+
+#[tauri::command]
+fn open_settings(app: tauri::AppHandle) {
+    let _settings_window = tauri::WebviewWindowBuilder::new(
+        &app,
+        "settings",
+        tauri::WebviewUrl::App("settings.html".into()),
+    )
+    .title("설정")
+    .width(500)
+    .height(400)
+    .resizable(false)
+    .build()
+    .unwrap();
+}
+
 #[tauri::command]
 fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
@@ -7,7 +26,43 @@ fn greet(name: &str) -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
+        .plugin(tauri_plugin_tray::init())
+        .setup(|app| {
+            let new_note = MenuItem::with_id(app, "new_note", "새 메모", true, Some("CmdOrCtrl+N"))?;
+            let save = MenuItem::with_id(app, "save", "저장", true, Some("CmdOrCtrl+S"))?;
+            let file_menu = Submenu::with_items(app, "파일", true, &[&new_note, &save])?;
+            let menu = Menu::with_items(app, &[&file_menu])?;
+            app.set_menu(menu)?;
+
+            app.on_menu_event(|app, event| {
+                match event.id().as_ref() {
+                    "new_note" => println!("새 메모"),
+                    "save" => println!("저장"),
+                    _ => {}
+                }
+            });
+
+            let tray = TrayIconBuilder::new()
+                .icon(app.default_window_icon().unwrap().clone())
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let app = tray.app_handle();
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                    }
+                })
+                .build(app)?;
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![greet, open_settings])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
