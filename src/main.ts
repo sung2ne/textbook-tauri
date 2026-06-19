@@ -17,11 +17,9 @@ interface Note {
   content: string;
 }
 
-// 전체 목록 조회
 const notes = await invoke<Note[]>("list_notes");
 console.log(notes);
 
-// 생성
 try {
   const note = await invoke<Note>("create_note", {
     title: "회의록",
@@ -29,10 +27,9 @@ try {
   });
   console.log("생성됨:", note);
 } catch (error) {
-  console.error(error); // "제목을 입력하세요." 등
+  console.error(error);
 }
 
-// 수정
 try {
   const updated = await invoke<Note>("update_note", {
     id: 1,
@@ -44,9 +41,7 @@ try {
   console.error(error);
 }
 
-// 삭제
 await invoke("delete_note", { id: 1 });
-console.log("삭제됨");
 
 const unlisten = await listen<number>("progress", (event) => {
   console.log(`진행률: ${event.payload}%`);
@@ -101,15 +96,29 @@ async function countWords(text: string) {
 
 async function runWithStreaming(args: string[]) {
   const command = Command.sidecar("binaries/word-counter", args);
-  command.stdout.on("data", (line: string) => {
-    console.log("출력:", line);
-  });
-  command.stderr.on("data", (line: string) => {
-    console.error("오류:", line);
-  });
+  command.stdout.on("data", (line: string) => console.log("출력:", line));
+  command.stderr.on("data", (line: string) => console.error("오류:", line));
   const child = await command.spawn();
   console.log("PID:", child.pid);
 }
 
-const result = await countWords("Hello world from Tauri sidecar");
-console.log(result);
+const wordCountResult = await countWords("Hello world from Tauri sidecar");
+console.log(wordCountResult);
+
+// TypeScript fetch: 공개 API 호출
+interface Post {
+  id: number;
+  title: string;
+  body: string;
+}
+
+async function fetchPost(id: number): Promise<Post> {
+  const response = await fetch(`https://jsonplaceholder.typicode.com/posts/${id}`);
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json() as Promise<Post>;
+}
+
+const post = await fetchPost(1);
+console.log(post.title);

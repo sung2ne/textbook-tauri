@@ -12,6 +12,13 @@ struct Note {
     content: String,
 }
 
+#[derive(Serialize, Deserialize)]
+struct Post {
+    id: u32,
+    title: String,
+    body: String,
+}
+
 struct DbState(Mutex<Connection>);
 
 fn validate_note(title: &str) -> Result<(), String> {
@@ -92,6 +99,18 @@ fn delete_note(id: u32, state: tauri::State<'_, DbState>) -> Result<(), String> 
         return Err(format!("{}번 메모를 찾을 수 없습니다.", id));
     }
     Ok(())
+}
+
+#[tauri::command]
+async fn fetch_post(id: u32) -> Result<Post, String> {
+    let url = format!("https://jsonplaceholder.typicode.com/posts/{}", id);
+    let post = reqwest::get(&url)
+        .await
+        .map_err(|e| e.to_string())?
+        .json::<Post>()
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(post)
 }
 
 #[tauri::command]
@@ -189,6 +208,7 @@ pub fn run() {
             create_note,
             update_note,
             delete_note,
+            fetch_post,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
