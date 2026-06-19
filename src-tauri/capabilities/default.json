@@ -18,6 +18,9 @@
     "fs:allow-exists",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-write-text",
-    "notification:default"
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [{ "args": true, "name": "binaries/word-counter", "sidecar": true }]
+    }
   ]
 }

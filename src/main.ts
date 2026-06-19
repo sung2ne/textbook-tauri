@@ -9,6 +9,7 @@ import {
   requestPermission,
   sendNotification,
 } from "@tauri-apps/plugin-notification";
+import { Command } from "@tauri-apps/plugin-shell";
 
 interface Note {
   id: number;
@@ -54,7 +55,6 @@ const dataDir = await appDataDir();
 await writeText("복사할 텍스트");
 const clipText = await readText();
 
-// 알림 권한 확인 및 발송
 async function notify(title: string, body: string) {
   let granted = await isPermissionGranted();
   if (!granted) {
@@ -67,3 +67,29 @@ async function notify(title: string, body: string) {
 }
 
 await notify("저장 완료", "메모가 저장됐습니다.");
+
+// 사이드카: 단순 실행 (결과 한 번에 받기)
+async function countWords(text: string) {
+  const command = Command.sidecar("binaries/word-counter", [text]);
+  const output = await command.execute();
+  return output.stdout.trim();
+}
+
+// 사이드카: 실시간 스트리밍 (오래 걸리는 작업)
+async function runWithStreaming(args: string[]) {
+  const command = Command.sidecar("binaries/word-counter", args);
+
+  command.stdout.on("data", (line: string) => {
+    console.log("출력:", line);
+  });
+
+  command.stderr.on("data", (line: string) => {
+    console.error("오류:", line);
+  });
+
+  const child = await command.spawn();
+  console.log("PID:", child.pid);
+}
+
+const result = await countWords("Hello world from Tauri sidecar");
+console.log(result);

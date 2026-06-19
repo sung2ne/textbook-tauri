@@ -55,6 +55,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             let new_note = MenuItem::with_id(app, "new_note", "새 메모", true, Some("CmdOrCtrl+N"))?;
             let save = MenuItem::with_id(app, "save", "저장", true, Some("CmdOrCtrl+S"))?;
