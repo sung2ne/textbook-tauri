@@ -1,6 +1,34 @@
 use tauri::menu::{Menu, MenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::Manager;
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+struct Note {
+    id: u32,
+    title: String,
+    content: String,
+}
+
+#[tauri::command]
+fn create_note(title: String, content: String) -> Result<Note, String> {
+    if title.is_empty() {
+        return Err("제목을 입력하세요.".to_string());
+    }
+    Ok(Note {
+        id: 1,
+        title,
+        content,
+    })
+}
+
+#[tauri::command]
+async fn long_task(app: tauri::AppHandle) {
+    for i in 0..=100 {
+        app.emit("progress", i).unwrap();
+        tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
+    }
+}
 
 #[tauri::command]
 fn open_settings(app: tauri::AppHandle) {
@@ -62,7 +90,7 @@ pub fn run() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![greet, open_settings])
+        .invoke_handler(tauri::generate_handler![greet, open_settings, create_note, long_task])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

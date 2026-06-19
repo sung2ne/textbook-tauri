@@ -1,15 +1,26 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
-const appWindow = getCurrentWindow();
+interface Note {
+  id: number;
+  title: string;
+  content: string;
+}
 
-// 창 제목 변경
-await appWindow.setTitle("Memori — 새 메모");
+try {
+  const note = await invoke<Note>("create_note", {
+    title: "",
+    content: "내용",
+  });
+} catch (error) {
+  console.error(error);
+}
 
-// 창 최소화 / 최대화 / 닫기
-await appWindow.minimize();
-await appWindow.maximize();
-await appWindow.close();
+const unlisten = await listen<number>("progress", (event) => {
+  console.log(`진행률: ${event.payload}%`);
+  if (event.payload === 100) {
+    unlisten(); // 구독 해제
+  }
+});
 
-// 창 크기 조회
-const size = await appWindow.innerSize();
-console.log(`너비: ${size.width}, 높이: ${size.height}`);
+await invoke("long_task");
